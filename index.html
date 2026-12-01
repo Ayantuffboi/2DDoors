@@ -11963,6 +11963,50 @@ function odMazePath(R,sx,sy,tx,ty){const w=R.w,h=R.h||16,blk=(c,r)=>c<0||r<2||c>
 try{ADMQ.push(['OUTDOORS: START (0M)',()=>odStart(0)],['OUTDOORS: EYESTALK CHASE',()=>{odStart(0);G.room=18;load(18);G.cut=null}],['OUTDOORS: THE MILL',()=>{odStart(0);G.room=22;load(22);G.cut=null}],['OUTDOORS: THE HEDGE MAZE',()=>{odStart(0);G.room=32;load(32);G.cut=null}],['HOTEL: GREENHOUSE VINE DOOR (90)',()=>admGo(90)])}catch(e){}
 // music: none for normal areas (storm), the chase uses Seek's
 {const o=MUS.want;MUS.want=function(){const k=o.apply(this,arguments);try{if(st=='play'&&G&&G.outd&&G.R&&G.R.od){if(G.R.ochase&&G.R.ochase.on||G.R.obram)return'seek';return null}}catch(e){}return k}}
+// =====================================================================================
+// GIVE BUILDER: owners can give (or take back) the LEVEL BUILDER to any player from the admin panel.
+// It is sent like a gift, so no new database rules are needed. Builders open it from SETTINGS.
+// =====================================================================================
+bldOk=function(){try{return (typeof isOwner=='function'&&isOwner())||!!(PF&&PF.bld)}catch(e){return false}};
+// tell owners who has it
+{const o=soPub;soPub=function(){o.apply(this,arguments);try{const D=soDB(),me=SO.me;if(D&&me)D.update('users/'+me.uid+'/pub',{bld:PF.bld?1:0}).catch?.(()=>{})}catch(e){}}}
+// get it (or lose it) through the gift inbox
+setInterval(()=>{try{const D=soDB(),me=SO.me;if(!D||!me||SO._bldSub===me.uid)return;SO._bldSub=me.uid;SO.unsub.push(D.on('users/'+me.uid+'/grants',v=>{if(!v)return;for(const k in v){const g=v[k]||{};if(g.bld==null||SO['_bg'+k])continue;SO['_bg'+k]=1;const on=+g.bld>0;if(!!PF.bld===on)continue;PF.bld=on?1:0;save();
+ TOASTS.push({h:on?'YOU GOT THE BUILDER!':'BUILDER REMOVED',n:on?'OPEN SETTINGS > LEVEL BUILDER (GIVEN BY '+String(g.by||'AN OWNER').slice(0,14)+')':'AN OWNER TOOK THE LEVEL BUILDER AWAY',t:0});bp(on?1400:300,.3,'square',.08,on?1900:150);try{soPub()}catch(e){}}}))}catch(e){}},1000);
+// owner buttons in the admin player list
+{const o=openAdmin;openAdmin=async function(){const r=await o.apply(this,arguments);try{if(!(typeof isOwner=='function'&&isOwner()))return r;const P=soP();if(!P||!P.querySelector('#adT'))return r;const D=soDB();let us={};try{us=await D.get('users')||{}}catch(e){}
+ P.querySelectorAll('#adT tr').forEach(tr=>{const b0=tr.querySelector('[data-u]');if(!b0||tr.dataset.own==='1'||tr.querySelector('[data-bg]'))return;const u=b0.dataset.u,pub=(us[u]&&us[u].pub)||{},on=!!pub.bld;
+  if(on){const nm=tr.querySelector('.who');if(nm){const l=document.createElement('span');l.className='dot';l.textContent=' BUILDER';l.style.color='#ffd860';nm.after(l)}}
+  const b=document.createElement('button');b.dataset.bg=u;b.textContent=on?'TAKE BUILDER':'GIVE BUILDER';b.style.cssText='border-color:#e8c040;color:#ffd860';
+  b.onclick=()=>{const nm=(tr.querySelector('.who')||{}).textContent||'THIS PLAYER';if(!confirm(on?'TAKE THE LEVEL BUILDER AWAY FROM '+nm+'?':'GIVE THE LEVEL BUILDER TO '+nm+'? THEY CAN BUILD THEIR OWN LEVELS (SAVED ON THEIR DEVICE).'))return;
+   Promise.resolve(D.push('users/'+u+'/grants',{bld:on?0:1,by:(USER&&USER.name)||'OWNER'})).then(()=>{if(D.update)D.update('users/'+u+'/pub',{bld:on?0:1}).catch?.(()=>{});const m=document.getElementById('adM');if(m)m.textContent=on?'BUILDER TAKEN AWAY FROM '+nm:'GAVE THE BUILDER TO '+nm;b.textContent=on?'GIVE BUILDER':'TAKE BUILDER'}).catch(e=>{const m=document.getElementById('adM');if(m)m.textContent='FAILED: '+String(e&&e.message||e).toUpperCase()})};
+  b0.parentNode.appendChild(b)})}catch(e){console.error(e)}return r}}
+// builders (not owners) open it from SETTINGS
+{const o=openSettings;openSettings=function(){o.apply(this,arguments);try{if(!PF.bld||(typeof isOwner=='function'&&isOwner()))return;const P=soP();const last=[...P.querySelectorAll('.row')].pop();const d=document.createElement('div');d.className='row';const L=bldSaved();
+ d.innerHTML='<button class=go id=stBld>LEVEL BUILDER</button><button id=stBldN>NEW LEVEL</button>'+L.map((s,i)=>`<button data-sbo=${i}>${esc(s.n)}</button>`).join('');last.before(d);
+ d.querySelector('#stBld').onclick=()=>bldOpen();d.querySelector('#stBldN').onclick=()=>bldOpen(bldNew());d.querySelectorAll('[data-sbo]').forEach(z=>z.onclick=()=>bldOpen(L[+z.dataset.sbo]))}catch(e){console.error(e)}}}
+// =====================================================================================
+// BUILDER SEARCH: a search box at the top of the builder list. Type to find any prop, tool or sprite.
+// Press "/" to jump to the search box, ESC to clear it.
+// =====================================================================================
+const BLDQA={closet:['wardrobe','hiding','locker'],wardrobe:['closet'],hide:['hiding','wardrobe','bed','locker'],light:['lamp','light'],lamp:['light'],chest:['drawer','crate','storage'],box:['crate','drawer'],key:['key','lock'],enemy:['danger','snare','entity'],monster:['danger','snare','entity'],plant:['plant','vine','hedge'],tree:['plant','hedge'],door:['door','exit'],wall:['wall'],floor:['floor'],table:['table','desk'],chair:['chair','armchair','couch'],bed:['bed'],picture:['painting'],art:['painting']};
+function bldFilter(u){const sb=u&&u.querySelector('.sb');if(!sb)return;const q=String(BLD.q||'').trim().toLowerCase(),kids=[...sb.children],box=sb.querySelector('#bldQW');
+ const groups=[];let cur=null;kids.forEach(el=>{if(el===box||el.tagName=='B'&&!cur&&!groups.length&&el.textContent.match(/LEVEL BUILDER/)||(!cur&&el.tagName!='H4')){(groups.pre=groups.pre||[]).push(el);return}if(el.tagName=='H4'){cur={h:el,els:[]};groups.push(cur);return}cur.els.push(el)});
+ const items=g=>g.els.flatMap(e=>e.matches('button,img,[data-bk],[data-bf]')?[e]:[...e.querySelectorAll('button,img,[data-bk],[data-bf]')]);
+ const text=e=>[e.textContent,e.title,e.alt,...Object.values(e.dataset||{})].join(' ').toLowerCase();const qs=q?[q,...(BLDQA[q]||BLDQA[q.replace(/s$/,'')]||[]),q.replace(/s$/,'')]:[],has=t=>qs.some(w=>w&&t.includes(w));
+ let n=0;(groups.pre||[]).forEach(e=>{if(e!==box&&!/LEVEL BUILDER/.test(e.textContent||''))e.style.display=q?'none':''});
+ groups.forEach(g=>{const hit=q&&has(g.h.textContent.toLowerCase()),its=items(g);let any=false;
+  its.forEach(e=>{const ok=!q||hit||has(text(e));e.style.display=ok?'':'none';if(ok&&q){any=true;n++}});
+  g.els.forEach(e=>{const has=e.matches('button,img')?e.style.display!='none':[...e.querySelectorAll('button,img')].some(z=>z.style.display!='none');e.style.display=!q?'':has?'':'none'});
+  g.h.style.display=!q||any?'':'none'});
+ const c=sb.querySelector('#bldQC');if(c)c.textContent=q?(n?n+' FOUND':'NOTHING FOUND - TRY ANOTHER WORD'):''}
+{const o=bldUI;bldUI=function(){o.apply(this,arguments);try{if(BLD.play)return;const u=document.getElementById('bldUI'),sb=u&&u.querySelector('.sb');if(!sb||sb.querySelector('#bldQW'))return;
+ const w=document.createElement('div');w.id='bldQW';w.style.cssText='position:sticky;top:-8px;z-index:2;background:rgba(14,10,6,.98);padding:6px 0 6px;margin:4px 0 2px';
+ w.innerHTML='<input id=bldQ placeholder="🔍 SEARCH (PRESS /)" autocomplete=off style="width:100%;box-sizing:border-box"><div id=bldQC style="font:700 10px monospace;color:#ffd860;margin-top:3px"></div>';
+ const title=sb.querySelector('b');(title&&title.nextSibling?title.parentNode.insertBefore(w,title.nextSibling.nextSibling||null):sb.prepend(w));
+ const I=w.querySelector('#bldQ');I.value=BLD.q||'';I.onkeydown=e=>{e.stopPropagation();if(e.key=='Escape'){BLD.q='';I.value='';bldFilter(u);I.blur()}if(e.key=='Enter'){const f=[...sb.querySelectorAll('[data-bk]')].find(b=>b.style.display!='none'&&b.offsetParent);if(f)f.click();I.blur()}};I.onkeyup=e=>e.stopPropagation();
+ I.oninput=()=>{BLD.q=I.value;bldFilter(u);sb.scrollTop=0};bldFilter(u);if(BLD.qFocus){BLD.qFocus=0;I.focus();const v=I.value;I.value='';I.value=v}}catch(e){console.error(e)}}}
+addEventListener('keydown',e=>{try{if(!BLD.on||BLD.play)return;const t=e.target;if(t&&(t.tagName=='INPUT'||t.tagName=='TEXTAREA'))return;if(e.key=='/'){const I=document.getElementById('bldQ');if(I){e.preventDefault();e.stopPropagation();I.focus();I.select()}}}catch(err){}},true);
 
 // ==== MINES MODULE END ====
 </script>
